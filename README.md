@@ -4,13 +4,23 @@ A single-page web app for tracking shared finances across three couples (אית�
 
 ## Run
 
-Just open `index.html` in any modern browser — no build, no server.
+Serve this directory over HTTPS or localhost, for example with `python3 -m http.server --bind 127.0.0.1`. No build step is needed.
 
 ```sh
 open index.html
 ```
 
-All data is stored in the browser's `localStorage` under the key `familyFund.v1`.
+Transactions sync through Firebase Realtime Database and are cached locally under `familyFund.v2`. Development uses the configured live database unless you change the configuration.
+
+## Family documents
+
+Open טפסים ומסמכים and create a folder once. Save the generated code and share it privately with the family. Enter that same code on other devices. The code stays in session storage until you lock the folder or end the browser session. Losing it means losing access.
+
+Upload a general document or attach one file each time you add or edit a transaction. Download from history or the folder. Supported extensions are PDF, JPG, JPEG, PNG, DOCX and XLSX, up to 8 MiB each. Only open files you trust.
+
+The browser encrypts file contents and metadata with AES-GCM under a random 128-bit family code. Firebase stores the encrypted index and file data separately under `familyFiles/v1`. The app has no login. The code protects file confidentiality but the database permits unauthenticated writes. Anyone with database access could delete or corrupt files. Use independent backups and configure authenticated family-only access before relying on this for sensitive records.
+
+JSON export, import and clear apply only to transactions. Receipts link by transaction ID and remain in the folder after a transaction is removed. Delete files individually in the folder.
 
 ## Features
 

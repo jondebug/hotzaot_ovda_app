@@ -35,6 +35,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 
+  <script src="./documents.js"></script>
   <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
 <body class="font-heebo bg-slate-50 text-slate-900 min-h-screen antialiased" x-data="app()" x-cloak>
@@ -44,7 +45,7 @@
     <!-- ───── Header ───── -->
     <header class="flex items-start justify-between gap-3 mb-6">
       <div class="min-w-0">
-        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">הקרן המשפחתית</h1>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">הקרן המשפחתית</h1><a href="#documents" class="text-sm text-sky-700 font-medium">טפסים ומסמכים ↓</a>
         <p class="text-sm text-slate-500 mt-0.5">ניהול הוצאות והכנסות משותפות לשלושת הזוגות</p>
       </div>
       <div class="flex items-center gap-1 shrink-0">
@@ -54,7 +55,7 @@
           <span class="w-2 h-2 rounded-full" :class="syncDotClass"></span>
           <span class="hidden sm:inline" x-text="syncStatusLabel"></span>
         </div>
-        <button @click="exportJSON()" title="ייצוא נתונים"
+        <button @click="exportJSON()" title="ייצוא תנועות ללא קבצים"
                 class="w-10 h-10 grid place-items-center rounded-xl ring-1 ring-slate-200 bg-white hover:bg-slate-100 text-slate-600 transition" aria-label="ייצוא">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         </button>
@@ -63,8 +64,8 @@
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <input type="file" accept="application/json" class="hidden" @change="importJSON($event)" />
         </label>
-        <button @click="showClearConfirm = true; clearConfirmText = ''" title="מחיקת כל הנתונים"
-                class="w-10 h-10 grid place-items-center rounded-xl ring-1 ring-rose-200 bg-white hover:bg-rose-50 text-rose-600 transition" aria-label="מחיקת כל הנתונים">
+        <button @click="showClearConfirm = true; clearConfirmText = ''" title="מחיקת כל התנועות"
+                class="w-10 h-10 grid place-items-center rounded-xl ring-1 ring-rose-200 bg-white hover:bg-rose-50 text-rose-600 transition" aria-label="מחיקת כל התנועות">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg>
         </button>
       </div>
@@ -146,8 +147,49 @@
       </ul>
     </section>
 
+    <section id="documents" class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-4 sm:p-5 mb-6">
+      <div class="flex justify-between items-center gap-2">
+        <h2 class="text-lg font-bold">טפסים ומסמכים משפחתיים</h2>
+        <button x-show="unlocked" :disabled="fileBusy" @click="lock()" class="text-sm text-slate-600">נעילה</button>
+      </div>
+      <p class="text-sm text-slate-500 my-2">מסמכים וקבלות מוצפנים בנפרד מגיבוי התנועות. שמרו עותק נוסף של מסמכים חשובים. האתר פתוח ומחיקת קבצים אפשרית גם ללא הקוד.</p>
+      <div x-show="!unlocked">
+        <p class="text-sm mb-2">הזינו את הקוד שקיבלתם מהמשפחה או צרו תיקייה פעם אחת ושתפו את הקוד באופן פרטי.</p>
+        <form @submit.prevent="unlock()" class="flex gap-2 flex-wrap">
+          <input type="password" autocomplete="off" dir="ltr" x-model="code" placeholder="קוד משפחתי" aria-label="קוד משפחתי" class="min-w-0 flex-1 ring-1 ring-slate-300 rounded-xl px-3 text-right"/>
+          <button :disabled="fileBusy" class="bg-slate-900 text-white rounded-xl px-4 py-2">פתיחה</button>
+          <button type="button" :disabled="fileBusy" @click="unlock(true)" class="text-sky-700 text-sm p-2">יצירת תיקייה חדשה</button>
+        </form>
+      </div>
+      <div x-show="unlocked">
+        <button class="text-sm text-sky-700" @click="reveal = !reveal" x-text="reveal ? 'הסתרת הקוד' : 'הצגת הקוד המשפחתי'"></button>
+        <div x-show="reveal" class="rounded-xl p-3 bg-amber-50 text-sm my-2">
+          שמרו את הקוד עכשיו. בלעדיו אין דרך לשחזר את המסמכים. כל מי שמחזיק בקוד יכול לקרוא אותם.
+          <code dir="ltr" class="block select-all break-all font-bold mt-2" x-text="unlocked && reveal ? code : ''"></code>
+        </div>
+        <div class="flex gap-2 mt-3 flex-wrap">
+          <input type="search" x-model="searchFiles" placeholder="חיפוש לפי שם קובץ…" class="flex-1 min-w-0 ring-1 ring-slate-300 rounded-xl px-3 py-2"/>
+          <button :disabled="fileBusy" @click="$refs.general.click()" class="rounded-xl bg-slate-900 text-white px-4 py-2">+ העלאת מסמך</button>
+          <input hidden x-ref="general" type="file" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" @change="selectFile($event.target, false)"/>
+        </div>
+        <p class="text-xs text-slate-500 mt-2">PDF, JPG, PNG, DOCX, XLSX · עד 8 MB לקובץ</p>
+        <p x-show="!documents.length" class="text-sm text-slate-500 text-center pt-4">אין מסמכים בתיקייה</p>
+        <template x-for="doc in documents.filter(d => d.name.toLowerCase().includes(searchFiles.trim().toLowerCase()))" :key="doc.id">
+          <div class="flex items-center gap-3 border-t mt-3 pt-3 text-sm">
+            <div class="flex-1 min-w-0">
+              <button :disabled="fileBusy" @click="downloadDocument(doc)" class="text-sky-700 font-semibold break-all text-right" title="הורדה">↓ <bdi x-text="doc.name"></bdi></button>
+              <p class="text-xs text-slate-500" x-text="new Date(doc.time).toLocaleDateString('he-IL') + ' · ' + Math.ceil(doc.size/1024) + ' KB · ' + (doc.tx ? transactions.find(t => t.id === doc.tx)?.description || 'קבלה' : 'מסמך משפחתי')"></p>
+            </div>
+            <button :disabled="fileBusy" @click="removeDocument(doc)" class="text-rose-600 p-2">מחיקה</button>
+          </div>
+        </template>
+      </div>
+      <p role="status" x-show="fileBusy" class="text-sm mt-2">מעבד קבצים…</p>
+      <p role="alert" x-text="fileError" class="text-sm text-rose-600"></p>
+    </section>
+
     <!-- ───── Add / Edit ───── -->
-    <section id="entry-form" class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-4 sm:p-5 mb-6">
+    <section :inert="saveQueue > 0" id="entry-form" class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-4 sm:p-5 mb-6">
       <div class="flex items-center justify-between mb-4">
         <h2 class="text-lg font-bold" x-text="editingId ? 'עריכת תנועה' : 'הוספת תנועה'"></h2>
         <button x-show="editingId" @click="cancelEdit()" type="button"
@@ -230,8 +272,22 @@
           <p x-show="errors.transfer" class="text-xs text-rose-600 mt-1 sm:col-span-2" x-text="errors.transfer"></p>
         </div>
 
+        <div class="rounded-xl bg-slate-50 p-3 text-sm">
+          <a href="#documents" x-show="!unlocked" class="text-sky-700">לצירוף קבלה או מסמך, פתחו את התיקייה המשפחתית ↑</a>
+          <div x-show="unlocked">
+            <button type="button" :disabled="fileBusy" class="text-sky-700 font-semibold" @click="$refs.receipt.click()">+ צירוף קבלה או מסמך</button>
+            <input hidden x-ref="receipt" type="file" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" @change="selectFile($event.target, true)"/>
+            <p class="text-xs text-slate-500">PDF, JPG, PNG, DOCX, XLSX · עד 8 MB לקובץ</p>
+            <div x-show="pending" class="mt-2 break-all"><bdi x-text="pending?.name"></bdi>
+              <button type="button" :disabled="fileBusy" @click="pending = null" class="text-rose-600 mr-2">הסרה</button>
+            </div>
+            <template x-for="doc in filesFor(editingId).filter(d => d.tx)" :key="doc.id">
+              <button type="button" class="block text-sky-700 break-all mt-2" :disabled="fileBusy" @click="downloadDocument(doc)" x-text="'↓ ' + doc.name"></button>
+            </template>
+          </div>
+        </div>
         <div class="pt-2">
-          <button type="submit" :disabled="syncState === 'saving'"
+          <button type="submit" :disabled="fileBusy || syncState === 'saving'"
                   class="w-full min-h-12 rounded-xl bg-slate-900 text-white font-bold text-base hover:bg-slate-800 active:bg-black transition shadow-sm disabled:opacity-60"
                   x-text="syncState === 'saving' ? 'שומר…' : (editingId ? 'עדכן תנועה' : 'הוסף תנועה')"></button>
         </div>
@@ -309,6 +365,9 @@
                   </span>
                 </template>
               </p>
+              <template x-for="doc in filesFor(t.id)" :key="doc.id">
+                <button :disabled="fileBusy" @click="downloadDocument(doc)" class="block truncate max-w-full text-xs text-sky-700 py-1" x-text="'↓ ' + doc.name" :title="doc.name"></button>
+              </template>
             </div>
 
             <span class="font-bold tabular-nums shrink-0"
@@ -333,7 +392,7 @@
     </section>
 
     <footer class="text-center text-xs text-slate-400 py-4">
-      <p>הקרן המשפחתית · גרסה 2 · סנכרון בזמן אמת</p>
+      <p>הקרן המשפחתית · גרסה 3 · סנכרון בזמן אמת</p>
     </footer>
   </div>
 
@@ -345,9 +404,9 @@
        x-transition.opacity>
     <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5"
          x-transition.scale.origin.center>
-      <h3 class="text-lg font-bold text-rose-600 mb-2">מחיקת כל הנתונים</h3>
+      <h3 class="text-lg font-bold text-rose-600 mb-2">מחיקת כל התנועות</h3>
       <p class="text-sm text-slate-700 mb-4 leading-relaxed">
-        פעולה זו תמחק את כל התנועות לכל בני המשפחה ולא ניתן לבטלה.<br/>
+        פעולה זו תמחק את כל התנועות לכל בני המשפחה ולא ניתן לבטלה. המסמכים והקבלות יישארו בתיקייה.<br/>
         כדי לאשר, הקלד/י <span class="font-bold text-rose-600">מחק</span> בשדה הבא:
       </p>
       <input type="text" x-model="clearConfirmText" placeholder="מחק"
@@ -425,6 +484,7 @@
 
     function app() {
       return {
+        ...familyDocuments,
         couples: COUPLES,
         transactions: [],
         form: emptyForm(),
@@ -443,6 +503,7 @@
         init() {
           // Paint cached data immediately so the page isn't blank if Firebase is slow.
           this._loadCacheLocal();
+          this.restoreDocuments();
 
           if (!_txRef) {
             this.syncState = 'offline';
@@ -455,7 +516,7 @@
           _txRef.on('value',
             (snap) => {
               const obj = snap.val() || {};
-              this.transactions = Object.entries(obj).map(([id, t]) => ({ id, ...t }));
+              this.transactions = Object.entries(obj).map(([id, t]) => ({ ...t, id }));
               this._cacheLocal();
               this.lastSyncAt = new Date().toISOString();
               if (this.saveQueue === 0) {
@@ -602,7 +663,7 @@
         },
 
         async submitForm() {
-          if (!this.validate()) return;
+          if (this.fileBusy || this.saveQueue || !this.validate()) return;
           const amt = Math.round(Number(this.form.amount) * 100) / 100;
           const value = {
             type: this.form.type,
@@ -622,14 +683,11 @@
             id = this.editingId;
             const existing = this.transactions.find(t => t.id === id);
             value.createdAt = (existing && existing.createdAt) || new Date().toISOString();
-            this.editingId = null;
           } else {
             id = newId();
             value.createdAt = new Date().toISOString();
           }
-          this.form = emptyForm();
-          this.errors = {};
-          await this._writeTx(id, value);
+          if (await this._writeTx(id, value)) this.cancelEdit();
         },
 
         async _writeTx(id, value) {
@@ -642,15 +700,17 @@
           this.saveQueue++;
           this.syncState = 'saving';
           this.syncError = '';
-          console.log('[ovda] writing transaction', id, value);
+          this.fileBusy = true;
           try {
-            await _txRef.child(id).set(value);
-            console.log('[ovda] write succeeded', id);
+            if (this.pending) await this.saveWithReceipt(id, value);
+            else await _txRef.child(id).set(value);
+            return true;
           } catch (e) {
             console.error('[ovda] Firebase write failed:', e);
             this.syncError = (e && e.message) || 'השמירה נכשלה.';
             alert('שגיאה: ' + this.syncError);
           } finally {
+            this.fileBusy = false;
             this.saveQueue--;
             if (this.saveQueue === 0) {
               this.syncState = this.syncError ? 'offline' : 'idle';
@@ -659,6 +719,8 @@
         },
 
         startEdit(t) {
+          if (this.saveQueue) return;
+          this.pending = null;
           this.editingId = t.id;
           this.form = {
             type: t.type,
@@ -676,13 +738,14 @@
         },
 
         cancelEdit() {
+          this.pending = null;
           this.editingId = null;
           this.form = emptyForm();
           this.errors = {};
         },
 
         async deleteTransaction(id) {
-          if (!confirm('למחוק את התנועה הזו? פעולה זו תעדכן את כל המאזנים אצל כל בני המשפחה.')) return;
+          if (!confirm('למחוק את התנועה הזו? הקבצים יישארו בתיקייה. פעולה זו תעדכן את כל המאזנים אצל כל בני המשפחה.')) return;
           if (this.editingId === id) this.cancelEdit();
           if (!_txRef) return;
           this.saveQueue++;
@@ -731,7 +794,7 @@
                 : (Array.isArray(parsed && parsed.transactions) ? parsed.transactions : null);
               if (!arr) throw new Error('format');
               const cleaned = arr.filter(t => t && typeof t.amount === 'number' && t.type);
-              if (!confirm(`לייבא ${cleaned.length} תנועות? פעולה זו תחליף את כל הנתונים אצל כל בני המשפחה.`)) {
+              if (!confirm(`לייבא ${cleaned.length} תנועות? פעולה זו תחליף את כל התנועות אצל כל בני המשפחה.`)) {
                 event.target.value = '';
                 return;
               }
