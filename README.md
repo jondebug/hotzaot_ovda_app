@@ -24,6 +24,8 @@ JSON export, import and clear apply only to transactions. Receipts link by trans
 
 ## Features
 
+- **Analytics** — filter by year, compare monthly income and expenses, see who paid and review the five largest expenses. Transfers are excluded.
+- **CSV** — download all transactions from History regardless of filters, with separate income, expense and transfer columns. UTF-8 with BOM for Excel.
 - **Dashboard** — total profit, total income, total expenses, share per couple
 - **Balance Board** — per-couple balance with status (מקבל/חייב/מאוזן)
 - **Settle-up** — greedy suggestions: most-negative pays most-positive

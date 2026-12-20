@@ -45,7 +45,7 @@
     <!-- ───── Header ───── -->
     <header class="flex items-start justify-between gap-3 mb-6">
       <div class="min-w-0">
-        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">הקרן המשפחתית</h1><a href="#documents" class="text-sm text-sky-700 font-medium">טפסים ומסמכים ↓</a>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">הקרן המשפחתית</h1><a href="#documents" @click="view = 'ledger'" class="text-sm text-sky-700 font-medium">טפסים ומסמכים ↓</a>
         <p class="text-sm text-slate-500 mt-0.5">ניהול הוצאות והכנסות משותפות לשלושת הזוגות</p>
       </div>
       <div class="flex items-center gap-1 shrink-0">
@@ -71,6 +71,100 @@
       </div>
     </header>
 
+    <nav class="flex bg-slate-200/70 p-1 rounded-xl mb-5" aria-label="תצוגה">
+      <template x-for="tab in [{id:'ledger',title:'ניהול הקרן'}, {id:'charts',title:'גרפים ותובנות'}]" :key="tab.id">
+        <button class="flex-1 text-sm font-bold py-3 rounded-lg" @click="view = tab.id"
+                :aria-pressed="view === tab.id" :class="view === tab.id ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500'" x-text="tab.title"></button>
+      </template>
+    </nav>
+
+    <template x-if="view === 'charts'">
+      <div>
+        <div class="flex justify-between items-center mb-4 gap-2">
+          <h2 class="font-bold text-xl">תמונת מצב משפחתית</h2>
+          <select x-model="year" aria-label="תקופה" class="bg-white ring-1 ring-slate-200 rounded-xl p-2">
+            <option value="">כל השנים</option>
+            <template x-for="y in years" :key="y"><option :value="y" x-text="y"></option></template>
+          </select>
+        </div>
+        <template x-for="report in [analytics]" :key="year">
+          <div class="space-y-4">
+            <div class="bg-slate-900 text-white rounded-2xl p-5">
+              <p class="text-sm text-slate-300">הכנסות פחות הוצאות</p>
+              <p class="text-3xl font-bold my-1" dir="ltr" style="text-align:right" x-text="formatMoney(report.income - report.expense)"></p>
+              <div class="flex rounded-full overflow-hidden h-3 mt-4 bg-slate-700">
+                <div class="bg-emerald-400" :style="{width: report.incomeShare + '%'}"></div>
+                <div class="bg-rose-400" :style="{width: report.expenseShare + '%'}"></div>
+              </div>
+              <div class="flex flex-wrap justify-between mt-3 gap-2 text-sm">
+                <span class="text-emerald-300">הכנסות <strong x-text="formatMoney(report.income)"></strong></span>
+                <span class="text-rose-300">הוצאות <strong x-text="formatMoney(report.expense)"></strong></span>
+              </div>
+            </div>
+            <p class="text-xs text-slate-500">הנתונים מתעדכנים לפי התנועות בתקופה שנבחרה, ללא העברות בין הזוגות.</p>
+            <p x-show="!report.months.length" class="py-6 text-center text-slate-500">אין הכנסות או הוצאות בתקופה זו.</p>
+            <section x-show="report.months.length" class="bg-white rounded-2xl p-5 ring-1 ring-slate-200">
+              <h3 class="font-bold text-lg">הכנסות והוצאות לפי חודש</h3>
+              <p class="text-xs text-slate-500 mt-1 mb-4">חודשים עם פעילות · <span class="text-emerald-700">● הכנסות</span> · <span class="text-rose-700">● הוצאות</span></p>
+              <div style="max-height:24rem" class="overflow-y-auto">
+                <template x-for="m in report.months" :key="m.key">
+                  <div class="py-3 border-t flex items-center gap-3 text-xs">
+                    <span class="w-16 shrink-0 font-semibold" x-text="m.label"></span>
+                    <div class="flex-1 min-w-0 space-y-2">
+                      <template x-for="kind in ['income','expense']" :key="kind">
+                        <div class="flex items-center gap-2">
+                          <div class="flex-1 bg-slate-100 h-2 rounded-full">
+                            <div class="h-full rounded-full" :class="kind === 'income' ? 'bg-emerald-500' : 'bg-rose-400'" :style="{width: 100*m[kind]/report.peak + '%'}"></div>
+                          </div>
+                          <span class="tabular-nums text-left" style="min-width:5rem" :class="kind === 'income' ? 'text-emerald-700' : 'text-rose-700'">
+                            <span class="sr-only" x-text="kind === 'income' ? 'הכנסות' : 'הוצאות'"></span>
+                            <span x-text="formatMoney(m[kind])"></span>
+                          </span>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </section>
+            <section x-show="report.expense > 0" class="bg-white rounded-2xl p-5 ring-1 ring-slate-200">
+              <h3 class="font-bold text-lg mb-4">מי שילם את ההוצאות?</h3>
+              <div class="flex flex-wrap gap-5 items-center justify-center">
+                <div class="rounded-full grid place-items-center w-36 h-36" :style="{background: report.ring}">
+                  <div class="bg-white rounded-full w-28 h-28 grid place-content-center text-center">
+                    <strong class="text-2xl" x-text="report.count"></strong><span class="text-xs">הוצאות</span>
+                  </div>
+                </div>
+                <div class="flex-1 space-y-3 text-sm" style="min-width:14rem">
+                  <template x-for="c in report.groups" :key="c.id">
+                    <div class="flex items-center gap-2">
+                      <span class="w-3 h-3 rounded-full" :style="{background:c.hex}"></span>
+                      <span class="flex-1" x-text="c.name"></span>
+                      <strong x-text="formatMoney(c.amount)"></strong>
+                      <span class="text-slate-500 w-12 text-left" x-text="c.share.toFixed(1)+'%'"></span>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </section>
+            <section x-show="report.top.length" class="bg-white rounded-2xl p-5 ring-1 ring-slate-200">
+              <h3 class="font-bold text-lg mb-3">ההוצאות הגדולות ביותר</h3>
+              <template x-for="(item,i) in report.top" :key="item.id">
+                <div class="flex items-center gap-3 text-sm py-3 border-t">
+                  <span class="text-slate-400" x-text="i+1"></span>
+                  <div class="flex-1 min-w-0">
+                    <p class="break-words" x-text="item.description || 'הוצאה'"></p>
+                    <p class="text-xs text-slate-500" x-text="formatDate(item.date)"></p>
+                  </div>
+                  <strong x-text="formatMoney(item.amount)"></strong>
+                </div>
+              </template>
+            </section>
+          </div>
+        </template>
+      </div>
+    </template>
+    <div x-show="view === 'ledger'">
     <!-- ───── Dashboard ───── -->
     <section class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
       <div class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-4">
@@ -301,6 +395,12 @@
         <span class="text-xs text-slate-500" x-text="`${filteredTransactions.length} מתוך ${transactions.length}`"></span>
       </div>
 
+      <button @click="exportCSV()" :disabled="!transactions.length || saveQueue > 0 || syncState === 'loading'"
+              class="w-full mb-4 p-3 rounded-xl bg-sky-50 text-sky-800 font-semibold text-sm hover:bg-sky-100 disabled:opacity-50">
+        ↓ הורדת כל ההיסטוריה (CSV לקובץ Excel)
+      </button>
+      <p x-show="syncState === 'offline'" class="text-xs text-amber-700 mb-3">במצב לא מקוון הקובץ יכלול רק את התנועות השמורות במכשיר.</p>
+
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
         <input type="search" placeholder="חיפוש בתיאור…" x-model="filter.text"
                class="min-h-11 px-3 rounded-xl ring-1 ring-slate-300 focus:ring-2 focus:ring-sky-400 focus:outline-none" />
@@ -377,11 +477,11 @@
                   x-text="(t.type==='expense' ? '−' : t.type==='income' ? '+' : '') + formatMoney(t.amount)"></span>
 
             <div class="flex items-center gap-0.5 shrink-0">
-              <button @click="startEdit(t)" title="עריכה" aria-label="עריכה"
+              <button :disabled="saveQueue > 0" @click="startEdit(t)" title="עריכה" aria-label="עריכה"
                       class="w-9 h-9 grid place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
               </button>
-              <button @click="deleteTransaction(t.id)" title="מחיקה" aria-label="מחיקה"
+              <button :disabled="saveQueue > 0" @click="deleteTransaction(t.id)" title="מחיקה" aria-label="מחיקה"
                       class="w-9 h-9 grid place-items-center rounded-lg text-rose-600 hover:bg-rose-50">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
               </button>
@@ -391,6 +491,7 @@
       </ul>
     </section>
 
+    </div>
     <footer class="text-center text-xs text-slate-400 py-4">
       <p>הקרן המשפחתית · גרסה 3 · סנכרון בזמן אמת</p>
     </footer>
@@ -484,6 +585,49 @@
 
     function app() {
       return {
+        view: 'ledger',
+        year: '',
+        get years() {
+          return [...new Set(this.transactions.filter(t => t.type !== 'transfer')
+            .map(t => t.date?.slice(0, 4)).filter(Boolean))].sort().reverse();
+        },
+
+        get analytics() {
+          const months = new Map();
+          const expenses = [];
+          let income = 0, expense = 0;
+          for (const t of this.transactions) {
+            if (!['income', 'expense'].includes(t.type) || (this.year && !t.date?.startsWith(this.year))) continue;
+            const key = t.date?.slice(0,7) || '';
+            if (!months.has(key)) {
+              const date = new Date(key + '-01T00:00:00');
+              const label = isNaN(date) ? 'ללא תאריך' : date.toLocaleDateString('he-IL', {month:'short', year:'numeric'});
+              months.set(key, { key, label, income:0, expense:0 });
+            }
+            months.get(key)[t.type] += t.amount;
+            if (t.type === 'income') income += t.amount;
+            else { expense += t.amount; expenses.push(t); }
+          }
+          const rows = [...months.values()].sort((a,b) => b.key.localeCompare(a.key));
+          const peak = rows.reduce((max,m) => Math.max(max,m.income,m.expense),0) || 1;
+          const total = income + expense || 1;
+          const groups = this.couples.map(c => ({ ...c, amount:0 }));
+          const unknown = { id:'unknown', name:'ללא שיוך', hex:'#94a3b8', amount:0 };
+          for (const t of expenses) (groups.find(c => c.id === t.couple) || unknown).amount += t.amount;
+          if (unknown.amount) groups.push(unknown);
+          let pos = 0;
+          const stops = groups.map(c => {
+            const start = pos;
+            c.share = expense ? 100*c.amount/expense : 0;
+            pos += c.share;
+            return c.hex + ' ' + start + '% ' + pos + '%';
+          });
+          return {
+            income, expense, incomeShare:100*income/total, expenseShare:100*expense/total,
+            months:rows, peak, groups, ring:'conic-gradient(' + stops.join(',') + ')',
+            count:expenses.length, top:expenses.sort((a,b) => b.amount-a.amount).slice(0,5)
+          };
+        },
         ...familyDocuments,
         couples: COUPLES,
         transactions: [],
@@ -765,6 +909,26 @@
           }
         },
 
+        exportCSV() {
+          const rows = [['תאריך','סוג תנועה','תיאור','הכנסות (₪)','הוצאות (₪)','העברות (₪)','זוג','מאת','אל','מזהה תנועה']];
+          const types = { income:'הכנסה', expense:'הוצאה', transfer:'העברה' };
+          const name = id => this.coupleById(id)?.name || id || '';
+          const sorted = [...this.transactions].sort((a,b) => String(a.date).localeCompare(String(b.date)));
+          for (const t of sorted) {
+            const amount = type => t.type === type ? t.amount.toFixed(2) : '';
+            rows.push([t.date, types[t.type], t.description, amount('income'), amount('expense'),
+              amount('transfer'), name(t.couple), name(t.fromCouple), name(t.toCouple), t.id]);
+          }
+          // Quote multiline descriptions and keep spreadsheet formulas inert.
+          const cell = value => {
+            let text = String(value ?? '');
+            if (/^\s*[=+@-]/.test(text)) text = "'" + text;
+            return '"' + text.replaceAll('"', '""') + '"';
+          };
+          const csv = rows.map(row => row.map(cell).join(',')).join('\r\n');
+          this.downloadExport(new Blob(['\uFEFF', csv], {type:'text/csv;charset=utf-8'}), 'csv');
+        },
+
         exportJSON() {
           const data = {
             version: 2,
@@ -772,10 +936,14 @@
             transactions: this.transactions,
           };
           const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+          this.downloadExport(blob, 'json');
+        },
+
+        downloadExport(blob, extension) {
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `family-fund-${todayISO()}.json`;
+          a.download = `family-fund-${todayISO()}.${extension}`;
           document.body.appendChild(a);
           a.click();
           a.remove();
