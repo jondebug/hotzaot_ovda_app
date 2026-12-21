@@ -36,53 +36,104 @@ const familyDocuments = (() => {
     return true;
   }
 
+  // New uploads require only the public key. Keep the sender's non-exportable
+  // AES key locally, and wrap a copy for recovery on the owner's device.
+  const recipient = {"kty":"RSA","n":"q6NG1vgzH-siJ2k0vDTBu8ggJCxQLi9AEVtYr_wmqIRVxsclYCKmbg5eqB2iZrx45OEF4I_FhiRbfeeEKLX4yOy-sj1d_E_MPypiP3JOEQ1kNMczfS-yPse6ReItgTsTvMUrPw1BcXiwdfXLT8M_jdV5r8hMl-6xEweKGUGB1DsxUQF-eMIEyVqafUCL00sEDoGLDD1v2xlC2FM6DbCe7SxzMGnrGwq31gAOD4AzjP8ibmDzjlngr7Q1sG0O_AF7XFp-uZLDzW_NWwMMfANFYjMYMj-qql5uUAqZJYOuC3yOePFQGp9Gz3zJwuWw2cw3JE7O6yxoa-5ErZ32G9WRdSNSLGyYhwgNqTqGim0ZUguyhWkhxQo58KK-F4yTd9kbANgw9YG9smqqUhIUUD0MjbkJnV76ysWkaHpQY81OHz0QwtaD7Vb_BmMkpNYjgXuM3xq6lC2f_qkmIhJl6bsGipS12G_2d7aIxKCj_FOZITZM03Gmg2YlrcNUlyDLNHfj","e":"AQAB"};
+  const rsa = {name:'RSA-OAEP', hash:'SHA-256'};
+  const folder = 'familyFiles/receipts-v2';
+  const keys = new Map();
+  let owner, inbox, snapshot = {}, generation = 0;
+
+  function deviceKey(id, key) {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('ovda-receipts', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('keys');
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction('keys', key ? 'readwrite' : 'readonly');
+        const store = tx.objectStore('keys');
+        const op = key ? store.put(key, id) : store.get(id);
+        tx.oncomplete = () => resolve(op.result);
+        tx.onabort = () => reject(tx.error);
+        db.close();
+      };
+    });
+  }
+
+  async function readInbox(app) {
+    const current = ++generation;
+    const result = await Promise.allSettled(Object.entries(snapshot).map(async ([id, item]) => {
+      let key = keys.get(id) || await deviceKey(id).catch(() => null);
+      if (!key && owner) {
+        key = await crypto.subtle.unwrapKey('raw', Uint8Array.from(atob(item.wrapped), c => c.charCodeAt(0)),
+          owner, {name:'RSA-OAEP', label:encoder.encode(id)}, 'AES-GCM', false, ['decrypt']);
+      }
+      if (!key) return null;
+      const bytes = await open(key, 'meta/' + id, item.meta);
+      return { ...JSON.parse(new TextDecoder().decode(bytes)), id, receipt:true, key };
+    }));
+    if (current !== generation) return;
+    app.receipts = result.flatMap(r => r.value ? [r.value] : []).sort((a,b) => b.time - a.time);
+    if (result.some(r => r.status === 'rejected')) app.fileError = 'חלק מהקבצים לא נטענו.';
+  }
+
   return {
-    documents: [], unlocked: false, code: '', reveal: false, fileBusy: false,
+    receipts: [], legacy: [], recovered: false,
+    documents() { return [...this.receipts, ...this.legacy]; },
+    unlocked: false, code: '', reveal: false, fileBusy: false,
     pending: null, fileError: '', searchFiles: '',
 
     restoreDocuments() {
+      inbox = firebase.database().ref(folder);
+      inbox.child('index').on('value', snap => {
+        snapshot = snap.val() || {};
+        readInbox(this);
+      }, () => { this.fileError = 'טעינת הקבצים נכשלה.'; });
       try {
         this.code = sessionStorage.getItem(sessionKey) || localStorage.getItem(sessionKey) || '';
+        if (this.code) this.unlock();
       } catch {}
-      const link = location.hash.match(/^#family=([a-f0-9]{32})$/i);
-      if (link) {
-        this.code = link[1];
-        history.replaceState(null, '', location.pathname + location.search);
-      }
-      if (this.code) this.unlock(false, !!link);
     },
 
-    async copyFamilyLink() {
-      const url = location.origin + location.pathname + '#family=' + this.code;
-      if (!confirm('כל מי שמקבל את הקישור יוכל לפתוח את המסמכים. לשתף רק עם המשפחה. להעתיק?')) return;
+    async recover(input) {
+      const file = input.files[0];
+      input.value = '';
+      if (!file) return;
       try {
-        await navigator.clipboard.writeText(url);
-        alert('הקישור הועתק.');
-      } catch { prompt('העתיקו את הקישור הפרטי:', url); }
+        const jwk = JSON.parse(await file.text());
+        if (jwk.n !== recipient.n || jwk.e !== recipient.e) throw Error();
+        owner = await crypto.subtle.importKey('jwk', jwk, rsa, false, ['unwrapKey']);
+        this.recovered = true;
+        this.fileError = '';
+        await readInbox(this);
+      } catch { alert('מפתח השחזור אינו מתאים.'); }
     },
 
-    async unlock(create = false, remember = false) {
+    forgetOwner() {
+      owner = null;
+      this.recovered = false;
+      this.receipts = [];
+      readInbox(this);
+    },
+
+    async unlock() {
       if (this.fileBusy || this.unlocked) return;
-      if (create && !confirm('ליצור תיקייה חדשה? אם כבר קיבלתם קוד משפחתי, בטלו והזינו אותו. יש לשמור את הקוד במקום בטוח. אין אפשרות לשחזר אותו.')) return;
       this.fileBusy = true;
       this.fileError = '';
       try {
-        const code = create ? hex(random(16)) : this.code.trim().toLowerCase();
+        const code = this.code.trim().toLowerCase();
         if (!/^[a-f0-9]{32}$/.test(code)) throw Error();
         const raw = Uint8Array.from(code.match(/../g), part => parseInt(part, 16));
         const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt','decrypt']);
         const path = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', raw)));
         const ref = firebase.database().ref('familyFiles/v1/' + path);
-        if (create) await ref.child('created').set(true);
-        else if (!(await ref.child('created').once('value')).exists()) throw Error();
+        if (!(await ref.child('created').once('value')).exists()) throw Error();
         const index = ref.child('index');
         vault = { key, ref, index, path };
         this.code = code;
         this.unlocked = true;
-        this.reveal = create;
-        if (remember) {
-          try { localStorage.setItem(sessionKey, code); } catch {}
-        }
+        this.reveal = false;
         try { sessionStorage.setItem(sessionKey, code); } catch {}
         index.on('value', async snap => {
           if (vault?.key !== key) return;
@@ -92,8 +143,8 @@ const familyDocuments = (() => {
             return { ...JSON.parse(new TextDecoder().decode(bytes)), id };
           }));
           if (version !== revision || vault?.key !== key) return;
-          this.documents = results.filter(r => r.status === 'fulfilled').map(r => r.value).sort((a,b) => b.time - a.time);
-          this.fileError = results.length === this.documents.length ? '' : 'חלק מהמסמכים לא נטענו.';
+          this.legacy = results.filter(r => r.status === 'fulfilled').map(r => r.value).sort((a,b) => b.time - a.time);
+          this.fileError = results.length === this.legacy.length ? '' : 'חלק מהמסמכים לא נטענו.';
         }, () => { this.fileError = 'אין גישה לרשימת המסמכים.'; });
       } catch {
         this.fileError = 'פתיחת התיקייה נכשלה. בדקו את הקוד ואת החיבור לרשת.';
@@ -103,16 +154,15 @@ const familyDocuments = (() => {
     lock() {
       vault?.index.off();
       vault = null;
-      this.documents = [];
-      this.pending = null;
+      this.legacy = [];
+      try { localStorage.removeItem(sessionKey); } catch {}
       this.code = this.searchFiles = this.fileError = '';
       this.unlocked = this.reveal = false;
-      try { localStorage.removeItem(sessionKey); } catch {}
       try { sessionStorage.removeItem(sessionKey); } catch {}
     },
 
     filesFor(id) {
-      return this.documents.filter(doc => doc.tx === id);
+      return this.documents().filter(doc => doc.tx === id);
     },
 
     selectFile(input, receipt) {
@@ -124,11 +174,18 @@ const familyDocuments = (() => {
     },
 
     async documentUpdates(file, tx = null) {
-      const { key, ref } = vault;
-      const id = ref.push().key;
+      const id = inbox.push().key;
       const meta = { name: file.name, size: file.size, time: Date.now(), tx };
+      const raw = random(32);
+      const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt','decrypt']);
+      const pub = await crypto.subtle.importKey('jwk', recipient, rsa, false, ['encrypt']);
+      const wrapped = await crypto.subtle.encrypt({name:'RSA-OAEP', label:encoder.encode(id)}, pub, raw);
+      keys.set(id, key);
+      try { await deviceKey(id, key); }
+      catch { this.fileError = 'הדפדפן לא שמר גישה לקובץ. לאחר רענון יידרש מפתח שחזור.'; }
       return {
-        ['index/' + id]: await seal(key, 'meta/' + id, encoder.encode(JSON.stringify(meta))),
+        ['index/' + id]: { wrapped:encode(new Uint8Array(wrapped)),
+          meta:await seal(key, 'meta/' + id, encoder.encode(JSON.stringify(meta))) },
         ['data/' + id]: await seal(key, 'data/' + id, await file.arrayBuffer())
       };
     },
@@ -137,7 +194,7 @@ const familyDocuments = (() => {
       const changes = { ['transactions/' + id]: value };
       const files = await this.documentUpdates(this.pending, id);
       for (const [name, data] of Object.entries(files)) {
-        changes['familyFiles/v1/' + vault.path + '/' + name] = data;
+        changes[folder + '/' + name] = data;
       }
       await firebase.database().ref().update(changes);
     },
@@ -145,7 +202,7 @@ const familyDocuments = (() => {
     async uploadDocument(file) {
       this.fileBusy = true;
       try {
-        await vault.ref.update(await this.documentUpdates(file));
+        await inbox.update(await this.documentUpdates(file));
       } catch { alert('העלאת הקובץ נכשלה. נסו שוב.'); }
       finally { this.fileBusy = false; }
     },
@@ -153,7 +210,7 @@ const familyDocuments = (() => {
     async downloadDocument(doc) {
       this.fileBusy = true;
       try {
-        const { key, ref } = vault;
+        const { key, ref } = doc.receipt ? {key:doc.key, ref:inbox} : vault;
         const label = 'data/' + doc.id;
         const bytes = await open(key, label, (await ref.child(label).once('value')).val());
         const a = document.createElement('a');
@@ -171,7 +228,7 @@ const familyDocuments = (() => {
       if (!confirm('למחוק לצמיתות את ' + doc.name + ' מהתיקייה המשפחתית ומכל התנועות?')) return;
       this.fileBusy = true;
       try {
-        await vault.ref.update({ ['index/' + doc.id]: null, ['data/' + doc.id]: null });
+        await (doc.receipt ? inbox : vault.ref).update({ ['index/' + doc.id]: null, ['data/' + doc.id]: null });
       } catch { alert('מחיקת הקובץ נכשלה.'); }
       finally { this.fileBusy = false; }
     }

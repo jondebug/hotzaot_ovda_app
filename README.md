@@ -14,11 +14,11 @@ Transactions sync through Firebase Realtime Database and are cached locally unde
 
 ## Family documents
 
-Open the private family link on a trusted device to remember the folder in this browser until locked. Copy the private link from טפסים ומסמכים to share access privately. The URL fragment contains the decryption key. For a separate folder, create one manually. Save the generated code and share it privately with the family. Enter that same code on other devices. A manually entered code stays in session storage until you lock the folder or end the browser session. Losing it means losing access.
+Select a receipt when creating or editing a transaction, or upload a standalone document. No setup or code is needed. Supported extensions are PDF, JPG, JPEG, PNG, DOCX and XLSX, up to 8 MiB each.
 
-Upload a general document or attach one file each time you add or edit a transaction. Download from history or the folder. Supported extensions are PDF, JPG, JPEG, PNG, DOCX and XLSX, up to 8 MiB each. Only open files you trust.
+Each file and its metadata are encrypted in the browser with a fresh AES-GCM key. The sending browser stores a non-exportable key in IndexedDB. The database receives encrypted data and an RSA-OAEP wrapped key for owner recovery. To read uploads from another device, select the owner recovery file in the documents section on a trusted device. Keep the recovery file private and backed up outside the repository. The site uses it in memory until closed or refreshed. Old v1 documents remain accessible with their original folder codes.
 
-The browser encrypts file contents and metadata with AES-GCM under a random 128-bit family code. Firebase stores the encrypted index and file data separately under `familyFiles/v1`. The app has no login. The code protects file confidentiality but the database permits unauthenticated writes. Anyone with database access could delete or corrupt files. Use independent backups and configure authenticated family-only access before relying on this for sensitive records.
+The database still allows unauthenticated writes. Keep originals because someone could delete, replace or submit files. Only open files you trust. Transaction details remain outside document encryption.
 
 JSON export, import and clear apply only to transactions. Receipts link by transaction ID and remain in the folder after a transaction is removed. Delete files individually in the folder.
 
