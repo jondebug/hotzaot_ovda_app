@@ -42,12 +42,26 @@ const familyDocuments = (() => {
 
     restoreDocuments() {
       try {
-        this.code = sessionStorage.getItem(sessionKey) || '';
-        if (this.code) this.unlock();
+        this.code = sessionStorage.getItem(sessionKey) || localStorage.getItem(sessionKey) || '';
       } catch {}
+      const link = location.hash.match(/^#family=([a-f0-9]{32})$/i);
+      if (link) {
+        this.code = link[1];
+        history.replaceState(null, '', location.pathname + location.search);
+      }
+      if (this.code) this.unlock(false, !!link);
     },
 
-    async unlock(create = false) {
+    async copyFamilyLink() {
+      const url = location.origin + location.pathname + '#family=' + this.code;
+      if (!confirm('כל מי שמקבל את הקישור יוכל לפתוח את המסמכים. לשתף רק עם המשפחה. להעתיק?')) return;
+      try {
+        await navigator.clipboard.writeText(url);
+        alert('הקישור הועתק.');
+      } catch { prompt('העתיקו את הקישור הפרטי:', url); }
+    },
+
+    async unlock(create = false, remember = false) {
       if (this.fileBusy || this.unlocked) return;
       if (create && !confirm('ליצור תיקייה חדשה? אם כבר קיבלתם קוד משפחתי, בטלו והזינו אותו. יש לשמור את הקוד במקום בטוח. אין אפשרות לשחזר אותו.')) return;
       this.fileBusy = true;
@@ -66,6 +80,9 @@ const familyDocuments = (() => {
         this.code = code;
         this.unlocked = true;
         this.reveal = create;
+        if (remember) {
+          try { localStorage.setItem(sessionKey, code); } catch {}
+        }
         try { sessionStorage.setItem(sessionKey, code); } catch {}
         index.on('value', async snap => {
           if (vault?.key !== key) return;
@@ -90,6 +107,7 @@ const familyDocuments = (() => {
       this.pending = null;
       this.code = this.searchFiles = this.fileError = '';
       this.unlocked = this.reveal = false;
+      try { localStorage.removeItem(sessionKey); } catch {}
       try { sessionStorage.removeItem(sessionKey); } catch {}
     },
 

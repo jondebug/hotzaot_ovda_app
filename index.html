@@ -35,7 +35,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 
-  <script src="./documents.js"></script>
+  <script src="./documents.js?v=2"></script>
   <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
 <body class="font-heebo bg-slate-50 text-slate-900 min-h-screen antialiased" x-data="app()" x-cloak>
@@ -248,7 +248,7 @@
       </div>
       <p class="text-sm text-slate-500 my-2">מסמכים וקבלות מוצפנים בנפרד מגיבוי התנועות. שמרו עותק נוסף של מסמכים חשובים. האתר פתוח ומחיקת קבצים אפשרית גם ללא הקוד.</p>
       <div x-show="!unlocked">
-        <p class="text-sm mb-2">הזינו את הקוד שקיבלתם מהמשפחה או צרו תיקייה פעם אחת ושתפו את הקוד באופן פרטי.</p>
+        <p class="text-sm mb-2">פתחו את הקישור הפרטי של המשפחה במכשיר אישי או הזינו קוד. הקישור שומר גישה בדפדפן עד לנעילה.</p>
         <form @submit.prevent="unlock()" class="flex gap-2 flex-wrap">
           <input type="password" autocomplete="off" dir="ltr" x-model="code" placeholder="קוד משפחתי" aria-label="קוד משפחתי" class="min-w-0 flex-1 ring-1 ring-slate-300 rounded-xl px-3 text-right"/>
           <button :disabled="fileBusy" class="bg-slate-900 text-white rounded-xl px-4 py-2">פתיחה</button>
@@ -256,6 +256,7 @@
         </form>
       </div>
       <div x-show="unlocked">
+        <button class="text-sm text-sky-700 font-semibold ml-4" @click="copyFamilyLink()">העתקת קישור משפחתי פרטי</button>
         <button class="text-sm text-sky-700" @click="reveal = !reveal" x-text="reveal ? 'הסתרת הקוד' : 'הצגת הקוד המשפחתי'"></button>
         <div x-show="reveal" class="rounded-xl p-3 bg-amber-50 text-sm my-2">
           שמרו את הקוד עכשיו. בלעדיו אין דרך לשחזר את המסמכים. כל מי שמחזיק בקוד יכול לקרוא אותם.
@@ -367,21 +368,38 @@
         </div>
 
         <div class="rounded-xl bg-slate-50 p-3 text-sm">
-          <a href="#documents" x-show="!unlocked" class="text-sky-700">לצירוף קבלה או מסמך, פתחו את התיקייה המשפחתית ↑</a>
-          <div x-show="unlocked">
-            <button type="button" :disabled="fileBusy" class="text-sky-700 font-semibold" @click="$refs.receipt.click()">+ צירוף קבלה או מסמך</button>
+          <div>
+            <button type="button" :disabled="fileBusy" class="text-sky-800 font-semibold bg-sky-100 px-4 py-3 rounded-xl mb-2" @click="$refs.receipt.click()"
+                    x-text="pending ? 'החלפת קובץ' : '+ צירוף קבלה או מסמך'"></button>
             <input hidden x-ref="receipt" type="file" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" @change="selectFile($event.target, true)"/>
             <p class="text-xs text-slate-500">PDF, JPG, PNG, DOCX, XLSX · עד 8 MB לקובץ</p>
             <div x-show="pending" class="mt-2 break-all"><bdi x-text="pending?.name"></bdi>
               <button type="button" :disabled="fileBusy" @click="pending = null" class="text-rose-600 mr-2">הסרה</button>
             </div>
+            <div x-show="pending && !unlocked" class="mt-3 space-y-2">
+              <p>הזינו את הקוד המשפחתי. לפתיחה אוטומטית בפעם הבאה, השתמשו בקישור הפרטי של המשפחה.</p>
+              <div class="flex gap-2">
+                <input type="password" autocomplete="off" dir="ltr" x-model="code" @keydown.enter.prevent="unlock()"
+                       placeholder="קוד משפחתי" aria-label="קוד משפחתי לקבלה" class="min-w-0 flex-1 ring-1 ring-slate-300 rounded-xl px-3 text-right"/>
+                <button type="button" :disabled="fileBusy" @click="unlock()" class="rounded-xl bg-slate-900 text-white py-3 px-4">פתיחה</button>
+              </div>
+              <button type="button" :disabled="fileBusy" @click="unlock(true)" class="text-sky-700 py-2">יצירת תיקייה חדשה</button>
+              <p role="status" x-show="fileBusy">פותח את התיקייה…</p>
+              <p role="alert" class="text-rose-700" x-text="fileError"></p>
+            </div>
+            <div x-show="pending && unlocked && reveal" class="mt-3 rounded-xl p-3 bg-amber-50">
+              שמרו את הקוד במקום בטוח ושתפו אותו רק עם המשפחה. אין אפשרות לשחזר אותו.
+              <code dir="ltr" class="block break-all select-all font-bold my-2" x-text="pending && unlocked && reveal ? code : ''"></code>
+              <button type="button" @click="reveal = false" class="text-sky-700">הסתרת הקוד</button>
+            </div>
+            <p x-show="pending && unlocked && !fileBusy" class="text-emerald-700 mt-2">הקובץ מוכן ויצורף בשמירת התנועה.</p>
             <template x-for="doc in filesFor(editingId).filter(d => d.tx)" :key="doc.id">
               <button type="button" class="block text-sky-700 break-all mt-2" :disabled="fileBusy" @click="downloadDocument(doc)" x-text="'↓ ' + doc.name"></button>
             </template>
           </div>
         </div>
         <div class="pt-2">
-          <button type="submit" :disabled="fileBusy || syncState === 'saving'"
+          <button type="submit" :disabled="fileBusy || (pending && !unlocked) || syncState === 'saving'"
                   class="w-full min-h-12 rounded-xl bg-slate-900 text-white font-bold text-base hover:bg-slate-800 active:bg-black transition shadow-sm disabled:opacity-60"
                   x-text="syncState === 'saving' ? 'שומר…' : (editingId ? 'עדכן תנועה' : 'הוסף תנועה')"></button>
         </div>
@@ -807,7 +825,7 @@
         },
 
         async submitForm() {
-          if (this.fileBusy || this.saveQueue || !this.validate()) return;
+          if (this.fileBusy || (this.pending && !this.unlocked) || this.saveQueue || !this.validate()) return;
           const amt = Math.round(Number(this.form.amount) * 100) / 100;
           const value = {
             type: this.form.type,

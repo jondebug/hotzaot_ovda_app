@@ -14,7 +14,7 @@ Transactions sync through Firebase Realtime Database and are cached locally unde
 
 ## Family documents
 
-Open טפסים ומסמכים and create a folder once. Save the generated code and share it privately with the family. Enter that same code on other devices. The code stays in session storage until you lock the folder or end the browser session. Losing it means losing access.
+Open the private family link on a trusted device to remember the folder in this browser until locked. Copy the private link from טפסים ומסמכים to share access privately. The URL fragment contains the decryption key. For a separate folder, create one manually. Save the generated code and share it privately with the family. Enter that same code on other devices. A manually entered code stays in session storage until you lock the folder or end the browser session. Losing it means losing access.
 
 Upload a general document or attach one file each time you add or edit a transaction. Download from history or the folder. Supported extensions are PDF, JPG, JPEG, PNG, DOCX and XLSX, up to 8 MiB each. Only open files you trust.
 
