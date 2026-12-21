@@ -14,6 +14,8 @@ Transactions sync through Firebase Realtime Database and are cached locally unde
 
 ## Family documents
 
+The document library has two folders with separate counts and search. Transaction attachments appear in receipts and expense files. Existing standalone files appear in family documents. Direct uploads go to the selected folder. The folder choice is encrypted with the metadata.
+
 Select a receipt when creating or editing a transaction, or upload a standalone document. No setup or code is needed. Supported extensions are PDF, JPG, JPEG, PNG, DOCX and XLSX, up to 8 MiB each.
 
 Each file and its metadata are encrypted in the browser with a fresh AES-GCM key. The sending browser stores a non-exportable key in IndexedDB. The database receives encrypted data and an RSA-OAEP wrapped key for owner recovery. To read uploads from another device, select the owner recovery file in the documents section on a trusted device. Keep the recovery file private and backed up outside the repository. The site uses it in memory until closed or refreshed. Old v1 documents remain accessible with their original folder codes.

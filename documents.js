@@ -81,6 +81,24 @@ const familyDocuments = (() => {
   return {
     receipts: [], legacy: [], recovered: false,
     documents() { return [...this.receipts, ...this.legacy]; },
+    activeFolder: 'family',
+    folders: [
+      { id:'expenses', title:'קבלות וקבצי הוצאות' },
+      { id:'family', title:'מסמכים משפחתיים' }
+    ],
+    openFolder(id) {
+      this.activeFolder = id;
+      this.searchFiles = '';
+    },
+    folderFiles(id) {
+      // Older files only stored a transaction ID for attached documents.
+      return this.documents().filter(doc =>
+        (doc.tx || doc.category === 'expenses' ? 'expenses' : 'family') === id);
+    },
+    visibleFiles() {
+      const query = this.searchFiles.trim().toLowerCase();
+      return this.folderFiles(this.activeFolder).filter(doc => doc.name.toLowerCase().includes(query));
+    },
     unlocked: false, code: '', reveal: false, fileBusy: false,
     pending: null, fileError: '', searchFiles: '',
 
@@ -175,7 +193,8 @@ const familyDocuments = (() => {
 
     async documentUpdates(file, tx = null) {
       const id = inbox.push().key;
-      const meta = { name: file.name, size: file.size, time: Date.now(), tx };
+      const meta = { name: file.name, size: file.size, time: Date.now(), tx,
+        category: tx ? 'expenses' : this.activeFolder };
       const raw = random(32);
       const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt','decrypt']);
       const pub = await crypto.subtle.importKey('jwk', recipient, rsa, false, ['encrypt']);
@@ -197,12 +216,14 @@ const familyDocuments = (() => {
         changes[folder + '/' + name] = data;
       }
       await firebase.database().ref().update(changes);
+      this.openFolder('expenses');
     },
 
     async uploadDocument(file) {
       this.fileBusy = true;
       try {
         await inbox.update(await this.documentUpdates(file));
+        this.searchFiles = "";
       } catch { alert('העלאת הקובץ נכשלה. נסו שוב.'); }
       finally { this.fileBusy = false; }
     },

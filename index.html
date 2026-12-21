@@ -35,7 +35,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 
-  <script src="./documents.js?v=3"></script>
+  <script src="./documents.js?v=4"></script>
   <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
 <body class="font-heebo bg-slate-50 text-slate-900 min-h-screen antialiased" x-data="app()" x-cloak>
@@ -260,18 +260,35 @@
         <code dir="ltr" class="block select-all break-all" x-text="unlocked && reveal ? code : ''"></code>
       </details>
       <div>
+        <div class="grid grid-cols-2 gap-2 mt-4" role="group" aria-label="תיקיות מסמכים">
+          <template x-for="folder in folders" :key="folder.id">
+            <button type="button" :disabled="fileBusy" :aria-pressed="activeFolder === folder.id"
+                    @click="openFolder(folder.id)" class="rounded-xl ring-1 p-3 text-right"
+                    :class="activeFolder === folder.id ? 'bg-sky-50 ring-sky-500 text-sky-900' : 'bg-white ring-slate-200 text-slate-600 hover:bg-slate-50'">
+              <span class="flex items-center justify-between mb-1">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"
+                     :class="activeFolder === folder.id ? 'text-sky-600' : 'text-slate-400'">
+                  <path d="M2 6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/>
+                </svg>
+                <span class="text-xs rounded-full bg-white ring-1 ring-slate-200 px-2 py-0.5" x-text="folderFiles(folder.id).length"></span>
+              </span>
+              <span class="text-sm font-bold" x-text="folder.title"></span>
+            </button>
+          </template>
+        </div>
         <div class="flex gap-2 mt-3 flex-wrap">
-          <input type="search" x-model="searchFiles" placeholder="חיפוש לפי שם קובץ…" class="flex-1 min-w-0 ring-1 ring-slate-300 rounded-xl px-3 py-2"/>
-          <button :disabled="fileBusy" @click="$refs.general.click()" class="rounded-xl bg-slate-900 text-white px-4 py-2">+ העלאת מסמך</button>
+          <input type="search" x-model="searchFiles" placeholder="חיפוש בתיקייה…" class="flex-1 min-w-0 ring-1 ring-slate-300 rounded-xl px-3 py-2"/>
+          <button :disabled="fileBusy" @click="$refs.general.click()" class="rounded-xl bg-slate-900 text-white px-4 py-2" x-text="activeFolder === 'expenses' ? '+ העלאת קבלה או קובץ' : '+ העלאת מסמך'"></button>
           <input hidden x-ref="general" type="file" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" @change="selectFile($event.target, false)"/>
         </div>
         <p class="text-xs text-slate-500 mt-2">PDF, JPG, PNG, DOCX, XLSX · עד 8 MB לקובץ</p>
-        <p x-show="!documents().length" class="text-sm text-slate-500 text-center pt-4">אין מסמכים זמינים בדפדפן זה</p>
-        <template x-for="doc in documents().filter(d => d.name.toLowerCase().includes(searchFiles.trim().toLowerCase()))" :key="doc.id">
+        <p x-show="!visibleFiles().length" class="text-sm text-slate-500 text-center pt-4" role="status"
+           x-text="searchFiles.trim() ? 'לא נמצאו קבצים מתאימים בתיקייה' : 'אין קבצים זמינים בתיקייה זו בדפדפן הזה'"></p>
+        <template x-for="doc in visibleFiles()" :key="doc.id">
           <div class="flex items-center gap-3 border-t mt-3 pt-3 text-sm">
             <div class="flex-1 min-w-0">
               <button :disabled="fileBusy" @click="downloadDocument(doc)" class="text-sky-700 font-semibold break-all text-right" title="הורדה">↓ <bdi x-text="doc.name"></bdi></button>
-              <p class="text-xs text-slate-500" x-text="new Date(doc.time).toLocaleDateString('he-IL') + ' · ' + Math.ceil(doc.size/1024) + ' KB · ' + (doc.tx ? transactions.find(t => t.id === doc.tx)?.description || 'קבלה' : 'מסמך משפחתי')"></p>
+              <p class="text-xs text-slate-500" x-text="new Date(doc.time).toLocaleDateString('he-IL') + ' · ' + Math.ceil(doc.size/1024) + ' KB · ' + (doc.tx ? transactions.find(t => t.id === doc.tx)?.description || 'קבלה' : doc.category === 'expenses' ? 'קובץ הוצאות' : 'מסמך משפחתי')"></p>
             </div>
             <button :disabled="fileBusy" @click="removeDocument(doc)" class="text-rose-600 p-2">מחיקה</button>
           </div>
